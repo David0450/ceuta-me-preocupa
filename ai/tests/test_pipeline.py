@@ -12,6 +12,9 @@ class FakeRows:
         self._rows = rows
         self.columns = list(rows[0].keys())
 
+    def __len__(self):
+        return len(self._rows)
+
     def iterrows(self):
         return enumerate(self._rows)
 
@@ -89,48 +92,60 @@ def test_classify_text_keeps_only_values_from_the_taxonomy(monkeypatch):
     }
 
 
-def test_classify_text_falls_back_when_the_model_invents_values(monkeypatch):
+def test_classify_text_leaves_the_record_pending_when_the_model_invents_values(monkeypatch):
     answer = {"categoria_principal": "Deportes", "subcategorias": [], "nivel_urgencia": "alta"}
-    monkeypatch.setattr(pipeline, "generate_response", lambda *a, **k: json.dumps(answer))
+    calls = []
+    monkeypatch.setattr(
+        pipeline, "generate_response", lambda *a, **k: calls.append(1) or json.dumps(answer)
+    )
 
-    result = pipeline.classify_text("Queremos una piscina nueva.")
-
-    assert result["categoria_llm"] == "Competencia por confirmar"
-    assert result["subcategoria_llm"] == ""
-    assert result["nivel_urgencia"] == "ordinaria"
-
-
-def test_classify_text_falls_back_when_the_model_does_not_return_json(monkeypatch):
-    monkeypatch.setattr(pipeline, "generate_response", lambda *a, **k: "No puedo ayudar.")
-
-    result = pipeline.classify_text("Texto cualquiera.")
-
-    assert result["categoria_llm"] == "Competencia por confirmar"
-    assert result["nivel_urgencia"] == "ordinaria"
+    with pytest.raises(ValueError, match="queda pendiente"):
+        pipeline.classify_text("Queremos una piscina nueva.")
+    assert len(calls) == 3
 
 
-def test_process_records_marks_emergencies_as_urgent(monkeypatch):
+def test_classify_text_retries_until_the_model_returns_valid_json(monkeypatch):
+    answers = iter([
+        "No puedo ayudar.",
+        json.dumps({
+            "categoria_principal": "Movilidad",
+            "subcategorias": ["Aparcamiento"],
+            "nivel_urgencia": "ordinaria",
+        }),
+    ])
+    monkeypatch.setattr(pipeline, "generate_response", lambda *a, **k: next(answers))
+
+    result = pipeline.classify_text("No hay sitio para aparcar en el centro.")
+
+    assert result["categoria_llm"] == "Movilidad"
+    assert result["subcategoria_llm"] == "Aparcamiento"
+
+
+def test_process_records_saves_each_record_and_keeps_failures_pending(monkeypatch):
     saved = []
     monkeypatch.setattr(pipeline, "sanitize_with_llm", lambda text, expected: (text, expected))
     monkeypatch.setattr(pipeline, "save_results", saved.extend)
-    monkeypatch.setattr(
-        pipeline,
-        "classify_text",
-        lambda text: pytest.fail("Una emergencia no debe pasar por el clasificador"),
-    )
+
+    def fake_classify(text):
+        if "incendio" in text:
+            return {
+                "categoria_llm": "Seguridad",
+                "subcategoria_llm": "Seguridad ciudadana",
+                "nivel_urgencia": "urgente",
+            }
+        raise ValueError("el registro queda pendiente")
+
+    monkeypatch.setattr(pipeline, "classify_text", fake_classify)
+    row = {"resultado_esperado_original": None, "procesado": 0}
     rows = FakeRows([
-        {
-            "id": 7,
-            "sugerencia_id": 3,
-            "texto_original": "Hay un incendio en el solar de al lado.",
-            "resultado_esperado_original": None,
-            "procesado": 0,
-        }
+        {**row, "id": 7, "sugerencia_id": 3, "texto_original": "Hay un incendio en el solar."},
+        {**row, "id": 8, "sugerencia_id": 4, "texto_original": "Texto que no se clasifica."},
     ])
 
     result = pipeline.process_records(rows, "texto_original")
 
-    assert result == {"total_registros": 1}
+    assert result == {"total_registros": 1, "fallidos": 1}
+    assert len(saved) == 1
     assert saved[0]["nivel_urgencia"] == "urgente"
     assert saved[0]["sugerencia_id"] == 3
     assert saved[0]["id_origen"] == 7

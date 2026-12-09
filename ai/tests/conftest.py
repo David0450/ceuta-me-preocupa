@@ -26,7 +26,15 @@ class _Pretrained:
         return cls()
 
 
-_stub("torch", bfloat16="bfloat16")
+class _OutOfMemoryError(RuntimeError):
+    pass
+
+
+_stub(
+    "torch",
+    bfloat16="bfloat16",
+    cuda=types.SimpleNamespace(OutOfMemoryError=_OutOfMemoryError),
+)
 _stub(
     "transformers",
     AutoModelForCausalLM=_Pretrained,
