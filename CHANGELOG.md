@@ -31,6 +31,11 @@ tagged here as `web-v1.x`. Version 2.0.0 is the first release of the monorepo.
   stored as *Competencia por confirmar*.
 - The centre number of the public category chart inherits the text colour.
 
+### Removed
+- The keyword-based emergency check in the AI pipeline: urgency, including
+  `urgente`, is now proposed by the model from the criteria in its prompt and
+  confirmed by a reviewer.
+
 ### Fixed
 - The new AI pipeline resolves subcategories from the `subcategorias` table
   again, as in 2.0.0.

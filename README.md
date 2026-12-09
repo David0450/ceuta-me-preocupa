@@ -40,7 +40,7 @@ Live site: <https://ceutamepreocupa.es/buzon>
 
 1. **Collects submissions.** A public form (Spanish) asks for a description, an optional expected outcome, a category and one or two subcategories, an optional area of the city, an optional suggested public body and an optional contact channel. Submissions are rate-limited (3 per minute and 10 per hour per IP) and filtered against bots with a honeypot field and a minimum fill-in time.
 2. **Separates personal data on arrival.** The original text and the contact channel are written to their own tables; the working record keeps only the classification and, later, the de-identified text.
-3. **Proposes de-identification and classification with AI.** A Python pipeline running Qwen3-8B on local hardware reads pending submissions, removes personal data, flags emergencies by keyword, and proposes a category, up to two subcategories and an urgency level.
+3. **Proposes de-identification and classification with AI.** A Python pipeline running Qwen3-8B on local hardware reads pending submissions, removes personal data and proposes a category, up to two subcategories and an urgency level.
 4. **Keeps a human in the loop.** Authorised reviewers check every proposal in an admin panel: they confirm or correct privacy redaction, classification, urgency and the competent body, mark duplicates, and move the submission through its states. Every change is logged.
 5. **Publishes aggregate metrics.** The public page shows the number of submissions per category.
 
@@ -70,7 +70,6 @@ end
 subgraph group_processing["AI processing"]
   node_ai_pipeline["AI pipeline<br/>[qwen_chat.py]"]
   node_redaction["De-identification<br/>[qwen_chat.py]"]
-  node_emergency["Emergency check<br/>[qwen_chat.py]"]
   node_classification["Classification proposal<br/>[qwen_chat.py]"]
   node_local_model["Local Qwen model"]
 end
@@ -86,6 +85,7 @@ subgraph group_records["Records and reporting"]
   node_ai_proposal["AI proposals<br/>[PropuestaIa.php]"]
   node_audit[("Change history")]
   node_metrics["Public category metrics"]
+  node_ai_metrics["AI effectiveness panel<br/>[MetricasIa.php]"]
 end
  
 node_citizen(("Citizen"))
@@ -99,8 +99,7 @@ node_submission -->|"loads categories"| node_taxonomy
 node_submission -->|"stores separated records"| node_database
 node_database -->|"provides pending rows"| node_ai_pipeline
 node_ai_pipeline -->|"de-identifies text"| node_redaction
-node_ai_pipeline -->|"checks keywords"| node_emergency
-node_ai_pipeline -->|"proposes classification"| node_classification
+node_ai_pipeline -->|"proposes category and urgency"| node_classification
 node_ai_pipeline -->|"runs Qwen3-8B"| node_local_model
 node_ai_pipeline -->|"writes proposals"| node_ai_proposal
 node_ai_proposal -->|"persists proposals"| node_database
@@ -111,6 +110,8 @@ node_workflow -->|"records changes"| node_audit
 node_workflow -->|"routes submission"| node_public_body
 node_auth -->|"authenticates"| node_reviewer
 node_database -->|"supplies category counts"| node_metrics
+node_reviewer -->|"evaluates the AI"| node_ai_metrics
+node_ai_metrics -->|"compares proposals with decisions"| node_ai_proposal
  
 click node_intake_form "https://github.com/david0450/ceuta-me-preocupa/blob/main/web/backend/resources/views/index.blade.php"
 click node_submission "https://github.com/david0450/ceuta-me-preocupa/blob/main/web/backend/app/Http/Controllers/SugerenciaController.php"
@@ -118,13 +119,13 @@ click node_validation "https://github.com/david0450/ceuta-me-preocupa/blob/main/
 click node_taxonomy "https://github.com/david0450/ceuta-me-preocupa/blob/main/web/backend/app/Models/Categoria.php"
 click node_ai_pipeline "https://github.com/david0450/ceuta-me-preocupa/blob/main/ai/qwen_chat.py"
 click node_redaction "https://github.com/david0450/ceuta-me-preocupa/blob/main/ai/qwen_chat.py"
-click node_emergency "https://github.com/david0450/ceuta-me-preocupa/blob/main/ai/qwen_chat.py"
 click node_classification "https://github.com/david0450/ceuta-me-preocupa/blob/main/ai/qwen_chat.py"
 click node_ai_proposal "https://github.com/david0450/ceuta-me-preocupa/blob/main/web/backend/app/Models/PropuestaIa.php"
 click node_review_panel "https://github.com/david0450/ceuta-me-preocupa/blob/main/web/backend/resources/views/components/admin/%E2%9A%A1revision-sugerencia.blade.php"
 click node_workflow "https://github.com/david0450/ceuta-me-preocupa/blob/main/web/backend/app/Models/Sugerencia.php"
 click node_audit "https://github.com/david0450/ceuta-me-preocupa/blob/main/web/backend/app/Models/HistorialSugerencia.php"
 click node_metrics "https://github.com/david0450/ceuta-me-preocupa/blob/main/web/backend/resources/views/components/metricas-categorias.blade.php"
+click node_ai_metrics "https://github.com/david0450/ceuta-me-preocupa/blob/main/web/backend/app/Support/MetricasIa.php"
 click node_auth "https://github.com/david0450/ceuta-me-preocupa/blob/main/web/backend/routes/auth.php"
  
 classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
@@ -135,9 +136,9 @@ classDef toneRose fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337
 classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
 classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
 class node_intake_form,node_submission,node_validation,node_taxonomy,node_reviewer toneBlue
-class node_ai_pipeline,node_redaction,node_emergency,node_classification,node_local_model toneAmber
+class node_ai_pipeline,node_redaction,node_classification,node_local_model toneAmber
 class node_review_panel,node_workflow,node_auth toneMint
-class node_database,node_ai_proposal,node_audit,node_metrics toneRose
+class node_database,node_ai_proposal,node_audit,node_metrics,node_ai_metrics toneRose
 class node_citizen,node_public_body toneIndigo
 ```
  
@@ -219,7 +220,7 @@ Each submission is routed to a body of the Autonomous City or of the General Sta
 ceuta-me-preocupa/
 ├── .github/workflows/tests.yml  # CI: web and AI test suites
 ├── ai/
-│   ├── qwen_chat.py             # AI pipeline: de-identification, emergency check, classification
+│   ├── qwen_chat.py             # AI pipeline: de-identification, classification, urgency
 │   ├── db_config.example.py     # Database settings template (copy to db_config.py)
 │   ├── tests/                   # Pipeline tests (no GPU needed)
 │   └── requirements.txt
@@ -333,7 +334,7 @@ pip install pytest
 python -m pytest tests
 ```
 
-These tests replace the model, PyTorch and the database with stand-ins, so they need neither a GPU nor `requirements.txt`. They cover de-identification, emergency detection, the urgency values, and how the pipeline handles invalid or malformed model answers.
+These tests replace the model, PyTorch and the database with stand-ins, so they need neither a GPU nor `requirements.txt`. They cover de-identification, the urgency values, how the pipeline handles invalid or malformed model answers, and that a failed submission stays pending without stopping the rest.
 
 Both suites run automatically on every push and pull request through GitHub Actions.
 
@@ -343,8 +344,7 @@ Both suites run automatically on every push and pull request through GitHub Acti
 
 - The AI pipeline is started manually; it is not yet scheduled.
 - The AI pipeline does not yet propose the competent public body: reviewers assign it in the panel.
-- Submissions flagged as emergencies skip the classifier and are proposed as *Seguridad* with `urgente` priority for a reviewer to check.
-- Emergency detection is keyword-based and only raises priority: it does not replace the warning on the form that the mailbox is not an emergency channel.
+- Urgency is proposed by the model from the criteria in its prompt, with no separate keyword check; it does not replace the warning on the form that the mailbox is not an emergency channel, and a reviewer confirms it.
 - The model is used through prompting; the fine-tuned version is in progress.
 - The public metrics show counts per category only; the monthly transparency reports described in the protocol are not generated by the software yet.
 
