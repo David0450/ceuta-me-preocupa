@@ -672,13 +672,10 @@ def save_results(records: list[dict]) -> None:
             category_ids_by_name: dict[str, set[object]] = {}
             for identifier, name in cursor.fetchall():
                 category_ids_by_name.setdefault(_fold(str(name)), set()).add(identifier)
+            # Todas las subcategorias de la tabla, no solo las ya usadas por sugerencias
+            # anteriores: si no, una subcategoria nueva nunca podria proponerse.
             cursor.execute(
-                "SELECT DISTINCT SU.`id`, SU.`nombre`, S.`categoria_id` "
-                "FROM `subcategorias` AS SU "
-                "INNER JOIN `sugerencia_subcategoria` AS SB "
-                "ON SB.`subcategoria_id` = SU.`id` "
-                "INNER JOIN `sugerencias` AS S "
-                "ON S.`id` = SB.`sugerencia_id`"
+                "SELECT `id`, `nombre`, `categoria_id` FROM `subcategorias`"
             )
             subcategory_ids_by_category: dict[tuple[object, str], set[object]] = {}
             for identifier, name, category_id in cursor.fetchall():
