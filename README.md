@@ -275,7 +275,14 @@ php artisan tinker
 >>> App\Models\User::where('email', 'reviewer@example.com')->update(['es_revisor' => true]);
 ```
 
-The panel is then available at `/sugerencias` after logging in.
+The panel is then available at `/sugerencias` after logging in. The same reviewers can open `/metricas-ia`, a panel that measures how good the AI proposals are against the reviewers' final decisions: accuracy per field with 95 % confidence intervals, under-estimated urgency, personal data the AI missed or over-redaction, AI versus citizen classification, the most frequent category errors and a comparison by model version.
+
+To test the AI on a deployed site without real submissions, create synthetic ones (they enter the queue exactly like those from the form, with no visible mark, so write down the IDs the command prints):
+
+```bash
+php artisan buzon:sinteticas 100              # creates 100 and prints their IDs
+php artisan buzon:sinteticas --borrar=120-219 # deletes them and everything attached to them
+```
 
 ### AI pipeline
 
@@ -301,7 +308,7 @@ cd ai
 python qwen_chat.py
 ```
 
-Each run takes the most recent unprocessed row from `datos_originales` (`procesado = 0`), de-identifies the text and the expected outcome, checks it for emergency keywords, asks the model for a category, subcategories and urgency (`ordinaria`, `prioritaria` or `urgente`), writes the result to `propuestas_ia` and sets `procesado = 1`, all in one transaction. Values that are not in the taxonomy are discarded, and anything the model cannot classify is marked *Competencia por confirmar*. The proposal then appears in the review panel for a human to confirm or correct.
+Each run takes every unprocessed row from `datos_originales` (`procesado = 0`). For each one it de-identifies the text and the expected outcome, asks the model for a category, one or two subcategories and an urgency level (`ordinaria`, `prioritaria` or `urgente`, following explicit criteria in the prompt), writes the result to `propuestas_ia` and sets `procesado = 1` in a single transaction per submission. Values that are not in the taxonomy are discarded; if after three attempts the model still has not returned a valid category and subcategory, the submission is left with `procesado = 0` for the next run instead of being stored incomplete, and the rest carry on. The proposal then appears in the review panel for a human to confirm or correct.
 
 Column and table names are configured at the top of `qwen_chat.py` and in `db_config.py`.
 
@@ -334,7 +341,7 @@ Both suites run automatically on every push and pull request through GitHub Acti
 
 ## Current limitations
 
-- The AI pipeline processes one submission per run and is started manually; it is not yet scheduled.
+- The AI pipeline is started manually; it is not yet scheduled.
 - The AI pipeline does not yet propose the competent public body: reviewers assign it in the panel.
 - Submissions flagged as emergencies skip the classifier and are proposed as *Seguridad* with `urgente` priority for a reviewer to check.
 - Emergency detection is keyword-based and only raises priority: it does not replace the warning on the form that the mailbox is not an emergency channel.
