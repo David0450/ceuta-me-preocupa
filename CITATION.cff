@@ -22,8 +22,8 @@ abstract: >-
   large language model (Qwen3-8B) proposes a de-identified text, a category,
   subcategories and an urgency level, which are always checked by a human
   reviewer.
-version: "2.0.1"
-date-released: "2026-11-09"
+version: "2.1.0"
+date-released: "2026-12-09"
 keywords:
   - citizen participation
   - e-government
