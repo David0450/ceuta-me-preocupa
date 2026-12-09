@@ -7,6 +7,39 @@ and the project follows [Semantic Versioning](https://semver.org/).
 Versions 1.x were released from the web application's own repository and are
 tagged here as `web-v1.x`. Version 2.0.0 is the first release of the monorepo.
 
+## [2.1.0] - 2026-12-09
+
+### Added
+- AI effectiveness panel (`/metricas-ia`) for reviewers: accuracy per field
+  with 95 % confidence intervals, under-estimated urgency, AI versus citizen
+  classification, most frequent category errors and comparison by version.
+- Finer evaluation of each AI proposal in the review panel: whether the AI
+  left personal data or redacted too much, residual identifiers and text
+  similarity with the final version, partial subcategory accuracy and whether
+  the reviewer started from the AI proposal (new migration on `propuestas_ia`).
+- `php artisan buzon:sinteticas` command to create synthetic submissions for
+  testing the AI on a deployed site, and to delete them by ID.
+
+### Changed
+- The AI pipeline processes every pending submission in one run, each in its
+  own transaction, so a failure leaves only that submission pending.
+- Classification prompt rewritten with a description of every subcategory,
+  explicit criteria for each urgency level and worked examples; the model may
+  propose one or two subcategories.
+- When the model does not return a valid category and subcategory after three
+  attempts, the submission stays pending (`procesado = 0`) instead of being
+  stored as *Competencia por confirmar*.
+- The centre number of the public category chart inherits the text colour.
+
+### Removed
+- The keyword-based emergency check in the AI pipeline: urgency, including
+  `urgente`, is now proposed by the model from the criteria in its prompt and
+  confirmed by a reviewer.
+
+### Fixed
+- The new AI pipeline resolves subcategories from the `subcategorias` table
+  again, as in 2.0.0.
+
 ## [2.0.1] - 2026-11-09
 
 ### Fixed
@@ -72,6 +105,7 @@ tagged here as `web-v1.x`. Version 2.0.0 is the first release of the monorepo.
   personal data into restricted tables, encrypted contact channel and a
   login-protected admin area.
 
+[2.1.0]: https://github.com/David0450/ceuta-me-preocupa/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/David0450/ceuta-me-preocupa/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/David0450/ceuta-me-preocupa/compare/web-v1.2...v2.0.0
 [1.2.0]: https://github.com/David0450/ceuta-me-preocupa/compare/web-v1.1.1...web-v1.2
