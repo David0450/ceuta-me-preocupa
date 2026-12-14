@@ -11,7 +11,14 @@ authors:
     affiliation: "Cátedra Ceuta-IATEB, Universidad de Granada"
 repository-code: "https://github.com/David0450/ceuta-me-preocupa"
 url: "https://ceutamepreocupa.es/buzon"
-doi: "https://doi.org/10.5281/zenodo.24082092"
+doi: "10.5281/zenodo.24081618"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24081618"
+    description: "Concept DOI: all versions, always resolves to the latest one"
+  - type: doi
+    value: "10.5281/zenodo.25013325"
+    description: "Version 2.1.0"
 license: MIT
 abstract: >-
   Ceuta Me Preocupa is a virtual citizen mailbox for the Autonomous City of

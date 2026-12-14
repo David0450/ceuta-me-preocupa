@@ -5,7 +5,7 @@
 [![PHP](https://img.shields.io/badge/PHP-8.2%2B-777bb4)](https://www.php.net/)
 [![Laravel](https://img.shields.io/badge/Laravel-12-ff2d20)](https://laravel.com/)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab)](https://www.python.org/)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24082092.svg)](https://doi.org/10.5281/zenodo.24082092)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24081618.svg)](https://doi.org/10.5281/zenodo.24081618)
 
 **Ceuta Me Preocupa** ("Ceuta concerns me") is a virtual citizen mailbox for the Autonomous City of Ceuta (Spain). Citizens submit non-urgent concerns and improvement proposals through a web form; the system stores them with personal data separated from the working record, uses a locally hosted language model to propose a de-identified text, a category and an urgency level, and gives a team of human reviewers a panel to confirm, correct and route each submission to the competent public body.
 
@@ -184,7 +184,7 @@ Main tables (see [`web/backend/database/migrations`](web/backend/database/migrat
 | `sugerencias` | Working record: reception date, category chosen by the citizen and current category, competent body, `estado` (`recibido`, `en_revision`, `clasificado`, `derivado`, `cerrado`), `nivel_urgencia` (`ordinaria`, `prioritaria`, `urgente`), de-identified texts, review stamps, `duplicado_de_id`, action taken, soft delete |
 | `datos_originales` | Level A, 1:1 with `sugerencias`: original text, expected outcome, suggested body, area, and the `procesado` flag used by the AI pipeline |
 | `contactos` | Level A, 1:1 with `sugerencias`: encrypted contact channel and consent |
-| `propuestas_ia` | Proposals written by the AI pipeline, plus the reviewer's verdict on each field (used to measure model accuracy) |
+| `propuestas_ia` | Proposals written by the AI pipeline, plus the reviewer's verdict on each field and on the de-identification (personal data the AI missed, over-redaction, residual identifiers, similarity with the final text), used by the AI effectiveness panel |
 | `historial_sugerencias` | Audit log of every change made by reviewers |
 | `categorias`, `subcategorias`, `sugerencia_subcategoria` | Taxonomy and the pivot linking each submission to 1–2 subcategories |
 | `organismos` | Public bodies (`autonomico`, `estatal`, `universitario`, `otro`) |
@@ -229,7 +229,7 @@ ceuta-me-preocupa/
 │   │   ├── app/
 │   │   │   ├── Http/Controllers/        # Public form and admin controllers
 │   │   │   ├── Models/                  # Sugerencia, DatoOriginal, Contacto, PropuestaIa…
-│   │   │   └── Support/DetectorDatosPersonales.php
+│   │   │   └── Support/                 # Personal-data detector, AI metrics, synthetic submissions
 │   │   ├── database/migrations/ # Schema
 │   │   ├── database/seeders/    # Taxonomy and test submissions
 │   │   ├── resources/views/     # Blade views and Livewire single-file components
@@ -269,11 +269,11 @@ To load example submissions for development:
 php artisan db:seed --class=SugerenciasPruebaSeeder
 ```
 
-To give a user access to the review panel, register them and set the flag:
+Public registration is disabled. To give someone access to the review panel (the command creates the account if it does not exist and asks for a name and password):
 
 ```bash
-php artisan tinker
->>> App\Models\User::where('email', 'reviewer@example.com')->update(['es_revisor' => true]);
+php artisan buzon:revisor reviewer@example.com           # grants access
+php artisan buzon:revisor reviewer@example.com --quitar  # revokes it
 ```
 
 The panel is then available at `/sugerencias` after logging in. The same reviewers can open `/metricas-ia`, a panel that measures how good the AI proposals are against the reviewers' final decisions: accuracy per field with 95 % confidence intervals, under-estimated urgency, personal data the AI missed or over-redaction, AI versus citizen classification, the most frequent category errors and a comparison by model version.
@@ -324,7 +324,7 @@ cd web/backend
 composer test
 ```
 
-The tests run against an in-memory SQLite database, so no MySQL server is needed. The suite includes unit tests for the personal-data detector (`tests/Unit/DetectorDatosPersonalesTest.php`) and feature tests for the review workflow and authentication.
+The tests run against an in-memory SQLite database, so no MySQL server is needed. The suite includes unit tests for the personal-data detector (`tests/Unit/DetectorDatosPersonalesTest.php`) and feature tests for the review workflow, the AI effectiveness panel, the synthetic-submissions command and authentication.
 
 AI pipeline:
 
@@ -353,6 +353,8 @@ Both suites run automatically on every push and pull request through GitHub Acti
 ## How to cite
 
 If you use this software, please cite it using the metadata in [`CITATION.cff`](CITATION.cff) (GitHub shows a *Cite this repository* button).
+
+The concept DOI [10.5281/zenodo.24081618](https://doi.org/10.5281/zenodo.24081618) covers all versions and always resolves to the latest one. To cite a specific version, use its own DOI, listed on Zenodo; for version 2.1.0 it is [10.5281/zenodo.25013325](https://doi.org/10.5281/zenodo.25013325).
 
 ---
 
